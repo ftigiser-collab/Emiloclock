@@ -31,11 +31,14 @@ button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulati
 #kid{position:absolute;inset:0;overflow:hidden;touch-action:none}
 #kid.dimmed::after{content:"";position:absolute;inset:0;background:#050a22;opacity:.5;pointer-events:none;z-index:8}
 #sky,#clouds{position:absolute;inset:0}
-#scene{position:absolute;inset:0;width:100%;height:100%;font-family:Andika,sans-serif}
-#scene [data-tap],#strip [data-tap]{cursor:pointer}
-#strip{position:absolute;left:0;right:0;bottom:0;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;border-top:4px solid var(--ink);scrollbar-width:none;font-family:Andika,sans-serif;overscroll-behavior:contain}
-#strip::-webkit-scrollbar{display:none}
-#strip svg{display:block}
+#pages{position:absolute;left:0;top:0;width:200%;height:100%;display:flex;transition:transform .32s cubic-bezier(.25,.8,.35,1);will-change:transform}
+#pages.still{transition:none}
+#pages svg.pg{width:50%;height:100%;flex:none;display:block;overflow:hidden;font-family:Andika,sans-serif}
+#pages [data-tap]{cursor:pointer}
+#nav{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 5px);display:flex;justify-content:center;gap:14px;z-index:6;pointer-events:none}
+#nav button{pointer-events:auto;width:clamp(42px,7vh,60px);height:clamp(42px,7vh,60px);border-radius:50%;opacity:.5;transform:scale(.8);transition:transform .2s,opacity .2s;touch-action:none}
+#nav button.on{opacity:1;transform:none}
+#nav svg{width:100%;height:100%;display:block}
 .cl{position:absolute;width:92px;height:30px;border-radius:30px;background:#fff;opacity:.75;animation:drift 120s linear infinite}
 .cl::before,.cl::after{content:"";position:absolute;border-radius:50%;background:#fff}
 .cl::before{width:44px;height:44px;left:16px;top:-22px}.cl::after{width:32px;height:32px;left:46px;top:-14px}
@@ -146,8 +149,8 @@ button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulati
 <div id="safe"></div>
 <div id="kid">
   <div id="sky"></div><div id="clouds" aria-hidden="true"></div>
-  <svg id="scene" role="img" aria-label="Uhr mit Tagesbildern"></svg>
-  <div id="strip"></div>
+  <div id="pages"><svg id="pg0" class="pg" role="img" aria-label="Uhr: was ist jetzt, was kommt danach"></svg><svg id="pg1" class="pg" role="img" aria-label="Wer ist wo und der ganze Tag"></svg></div>
+  <div id="nav"><button data-page="0" aria-label="Uhr"></button><button data-page="1" aria-label="Mein Tag"></button></div>
   <div id="big" hidden></div>
   <div id="bubble" role="status"></div>
   <button id="lock" aria-label="Eltern-Bereich: gedrückt halten"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#fff" opacity=".5"/><circle class="lr" cx="22" cy="22" r="20"/><path d="M15.5 20v-3.5a6.5 6.5 0 0 1 13 0V20M14 20h16v11H14z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" opacity=".75"/></svg></button>
@@ -356,7 +359,7 @@ function defaults() {
     templates: [{ id: 'kita', name: 'Kita-Tag', items: tplKita() }, { id: 'home', name: 'Zu Hause', items: tplHome() }],
     week: { 1: 'kita', 2: 'kita', 3: 'kita', 4: 'kita', 5: 'kita', 6: 'home', 0: 'home' },
     days: {},
-    set: { level: 1, speak: true, chime: true, warn5: true, vehicle: 'bagger', wake: true, dim: true, voice: '', rate: .92, vol: .8 }
+    set: { level: 1, allpics: false, speak: true, chime: true, warn5: true, vehicle: 'bagger', wake: true, dim: true, voice: '', rate: .92, vol: .8 }
   };
 }
 let S = load();
@@ -624,12 +627,12 @@ function bubble(t) { const b = $('#bubble'); if (!b) return; b.textContent = t; 
 /* =========================================================
    EMILS ANSICHT
    ========================================================= */
-const K = { focus: null, ft: 0, lastSeg: null, warned: null, scrollHold: 0, L: null };
+const K = { focus: null, ft: 0, lastSeg: null, warned: null, page: 0, touch: 0, L: null };
 const PAL = {
-  day: { sky: ['#6ec3f4', '#d6f0ff'], back: '#a9d874', hill: '#8fcb52', grass: '#7cbc45', road: '#e3c48f', edge: '#b9925c', strip: '#a6d46c', ink: O },
-  dawn: { sky: ['#ff9f7a', '#ffe7ad'], back: '#b3d67c', hill: '#97c75b', grass: '#83b94d', road: '#e8c592', edge: '#b9925c', strip: '#acd173', ink: O },
-  dusk: { sky: ['#6a63b4', '#ffb08f'], back: '#8bb56b', hill: '#76a555', grass: '#66944a', road: '#c9a67a', edge: '#96744c', strip: '#8ab264', ink: O },
-  night: { sky: ['#101a40', '#3d5296'], back: '#3f6262', hill: '#355554', grass: '#2d4948', road: '#6f6a70', edge: '#4c4850', strip: '#29423f', ink: '#fff' }
+  day: { sky: ['#6ec3f4', '#d6f0ff'], back: '#a9d874', hill: '#8fcb52', grass: '#7cbc45', road: '#e3c48f', edge: '#b9925c', ink: O },
+  dawn: { sky: ['#ff9f7a', '#ffe7ad'], back: '#b3d67c', hill: '#97c75b', grass: '#83b94d', road: '#e8c592', edge: '#b9925c', ink: O },
+  dusk: { sky: ['#6a63b4', '#ffb08f'], back: '#8bb56b', hill: '#76a555', grass: '#66944a', road: '#c9a67a', edge: '#96744c', ink: O },
+  night: { sky: ['#101a40', '#3d5296'], back: '#3f6262', hill: '#355554', grass: '#2d4948', road: '#6f6a70', edge: '#4c4850', ink: '#fff' }
 };
 function phase(m) {
   if (m.cur.kind === 'night') return 'night';
@@ -640,21 +643,17 @@ function phase(m) {
 function layout() {
   const el = $('#kid'), cs = getComputedStyle($('#safe')), W = el.clientWidth, H = el.clientHeight;
   const T = parseFloat(cs.paddingTop) || 0, B = parseFloat(cs.paddingBottom) || 0, SL = parseFloat(cs.paddingLeft) || 0, SR = parseFloat(cs.paddingRight) || 0;
-  const land = W > H * 1.08, L = { W, H, land, T, B };
+  const land = W > H * 1.08, nav = clamp(H * .085, 50, 74) + B, av = H - nav - T, L = { W, H, land, T, B, nav };
   if (!land) {
-    L.strip = clamp(H * .165, 100, 190) + B;
-    const av = H - L.strip - T;
-    let road = clamp(av * .25, 112, 280), fam = clamp(av * .2, 88, 260);
-    L.R = Math.min(W / 2 - 5, (av - road - fam * .84) / 2);
-    const left = av - road - fam * .84 - 2 * L.R; if (left > 0) { fam += left * .42; road += left * .32; }
-    L.road = road; L.fam = fam; L.x0 = 0; L.x1 = W;
-    L.base = H - L.strip - road;
-    L.cx = W / 2; L.cy = T + (L.base - fam * .84 - T) / 2 ; L.cy = Math.max(T + L.R + 3, L.cy);
+    const R = Math.min(W / 2 - 8, av * .325, 420), road = clamp(av - 2 * R - 14, 140, av * .4), base = T + av - road;
+    L.p1 = { W, land, x0: 0, x1: W, base, road, R, cx: W / 2, cy: T + Math.max(R + 5, (av - road) / 2 - 2) };
+    const fam = clamp(av * .27, 100, 330), b2 = T + Math.min(fam * .98, W * .41) + 46;
+    L.p2 = { W, land, x0: 0, x1: W, base: b2, fam, road: fam * .5, path: { x: 6, w: W - 12, y: b2 + 14, h: H - nav - b2 - 14 } };
   } else {
-    L.strip = clamp(H * .22, 84, 180) + B;
-    const av = H - L.strip - T;
-    L.R = Math.min((W - SL - SR) * .235, av / 2 - 4); L.cx = SL + L.R + 10; L.cy = T + av / 2;
-    L.fam = av * .47; L.road = av * .53; L.base = T + L.fam; L.x0 = L.cx + L.R + 10; L.x1 = W - SR;
+    const R = Math.min((W - SL - SR) * .235, av / 2 - 4), cx = SL + R + 12, x0 = cx + R + 14, road = Math.min(av * .68, 380);
+    L.p1 = { W, land, x0, x1: W - SR, base: T + av - road, road, R, cx, cy: T + av / 2 };
+    const mid = SL + (W - SL - SR) * .46, fam = Math.min(av * .66, 330);
+    L.p2 = { W, land, x0: SL, x1: mid, base: T + av * .5 + fam * .5, fam, road: fam * .4, path: { x: mid + 14, w: W - SR - mid - 26, y: T + 44, h: av - 48 } };
   }
   K.L = L; return L;
 }
@@ -680,14 +679,16 @@ function clockG(L, m, tg, ph) {
   g += `<circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" stroke="${O}" stroke-width="${bw + 7}"/><circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" stroke="${night ? '#8b94b8' : '#e8edf0'}" stroke-width="${bw}"/>`;
   /* farbiger Ring: was kommt in den nächsten Stunden */
   const from = Math.max(m.cur.start, now - 90 * MIN), to = now + (720 * MIN - (now - from)) - 25 * MIN, a0 = hourAng(from), A = t => a0 + (t - from) / MIN / 2;
-  const vis = m.segs.filter(s => s.end > from && s.start < to);
+  const all = m.segs.filter(s => s.end > from && s.start < to), soon = all.filter(s => s.start > now && s.kind !== 'frei').slice(0, 2);
+  /* aufgeräumt: nur jetzt, die nächsten zwei und das angetippte Bild */
+  const vis = S.set.allpics ? all : all.filter(s => s === m.cur || soon.includes(s) || (tg && tg.key === 's' + s.id));
   for (const s of vis) {
     if (s.kind === 'frei') continue;
     const c = cat(s.cat), s0 = Math.max(s.start, from), s1 = Math.min(s.end, to);
     if (s0 < now && s1 > now) g += `<path d="${arcBand(cx, cy, rr, A(s0), A(now))}" fill="none" stroke="${c.color}" stroke-width="${bw}" opacity=".38"/>`;
     g += `<path d="${arcBand(cx, cy, rr, A(Math.max(s0, now)), A(s1))}" fill="none" stroke="${c.color}" stroke-width="${bw}"/>`;
   }
-  for (const s of vis) if (s.start >= from) { const [x0, y0] = xy(cx, cy, rr - bw / 2, A(s.start)), [x1, y1] = xy(cx, cy, rr + bw / 2, A(s.start)); g += `<path d="M${x0} ${y0} L${x1} ${y1}" ${sw(2.4)}/>`; }
+  for (const s of vis) if (s.start >= from && s.kind !== 'frei') { const [x0, y0] = xy(cx, cy, rr - bw / 2, A(s.start)), [x1, y1] = xy(cx, cy, rr + bw / 2, A(s.start)); g += `<path d="M${x0} ${y0} L${x1} ${y1}" ${sw(2.4)}/>`; }
   g += `<circle cx="${cx}" cy="${cy}" r="${rd}" fill="${night ? '#dfe5fb' : '#fffef9'}" ${sw(3.4)}/>`;
   /* Zeit bis zum Ziel */
   if (tg && tg.t > now) {
@@ -701,9 +702,9 @@ function clockG(L, m, tg, ph) {
   for (let i = 1; i <= 12; i++) { const [x, y] = xy(cx, cy, nr, i * 30), on = i === ((h + 11) % 12) + 1; g += `${on ? `<circle cx="${x}" cy="${y}" r="${fs * .66}" fill="#ffd54f"/>` : ''}<text x="${x}" y="${y}" dy=".35em" font-size="${fs}" font-weight="700" text-anchor="middle" fill="${O}">${i}</text>`; }
   /* wer kommt wann: kleine Köpfe innen */
   const arr = [];
-  for (const p of S.people) { if (p.role === 'kind') continue; const w = whereIs(p, m); if (w.back && w.back - now < 690 * MIN && w.back > now) arr.push({ p, a: hourAng(now) + (w.back - now) / MIN / 2 }); }
+  for (const p of S.people) { if (p.role === 'kind' || !(tg && tg.key === 'p' + p.id)) continue; const w = whereIs(p, m); if (w.back && w.back - now < 690 * MIN && w.back > now) arr.push({ p, a: hourAng(now) + (w.back - now) / MIN / 2 }); }
   const prio = f => (tg && tg.key === 'p' + f.p.id ? 0 : f.p.role === 'eltern' ? 1 : 2) * 1000 + f.a; arr.sort((a, b) => prio(a) - prio(b));
-  const fz = rd * .29, frr = rd * .47, mina = 2 * Math.asin(fz * .53 / frr) * 180 / Math.PI; const heads = [], free = a => !(lv === 3 && Math.abs((((a % 360) + 360) % 360) - 180) < 44) && heads.every(h => Math.abs(((h.a - a + 540) % 360) - 180) >= mina * .92);
+  const fz = rd * .34, frr = rd * .47, mina = 2 * Math.asin(fz * .53 / frr) * 180 / Math.PI; const heads = [], free = a => !(lv === 3 && Math.abs((((a % 360) + 360) % 360) - 180) < 44) && heads.every(h => Math.abs(((h.a - a + 540) % 360) - 180) >= mina * .92);
   for (const f of arr) { const a = [f.a, f.a + mina * .5, f.a - mina * .5, f.a + mina * .95].find(free); if (a != null) heads.push({ ...f, a }); }
   for (const f of heads) { const [x, y] = xy(cx, cy, frr, f.a); g += `<g data-tap="per:${f.p.id}"><g class="${tg && tg.key === 'p' + f.p.id ? 'pulse' : ''}"><g transform="translate(${x - fz / 2} ${y - fz / 2}) scale(${fz / 100})">${personG(f.p, { rw: 7 })}</g></g></g>`; }
   /* Zeiger */
@@ -767,8 +768,8 @@ function familyG(L, m, tg, ph) {
   const home = [], work = [], out = [], coming = [], kita = [];
   for (const p of S.people) { const w = whereIs(p, m), q = { p, sleep: w.sleep || (p.role === 'kind' && (m.cur.kind === 'night' || m.cur.kind === 'nap')) || (m.cur.kind === 'night' && w.at === 'home') }; ({ home, work, out, coming, kita, none: [] })[w.at].push(q); }
   const w = L.x1 - L.x0, b = L.base + 2, night = ph === 'night';
-  const n = home.length, hw = Math.min(w * (n > 4 ? .46 : n > 3 ? .42 : .38), L.fam * 1.35), hh = Math.min(L.fam * .98, hw * 1.02);
-  const ww = Math.min(w * (work.length > 2 ? .36 : .29), L.fam * 1.05), wh = Math.min(L.fam * .9, ww * 1.12);
+  const n = home.length, hw = Math.min(w * (n > 4 ? .46 : n > 3 ? .43 : .4), L.fam * 1.2), hh = Math.min(L.fam * .98, hw * 1.02);
+  const ww = Math.min(w * (work.length > 2 ? .34 : .3), L.fam), wh = Math.min(L.fam * .9, ww * 1.12);
   const pad = Math.max(6, w * .02);
   let g = houseG(L.x0 + pad, b - hh, hw, hh, home, night, tg) + hospitalG(L.x1 - pad - ww, b - wh, ww, wh, work, night, tg);
   const mx0 = L.x0 + pad + hw + 5, mx1 = L.x1 - pad - ww - 5, mw = mx1 - mx0, cars = [...out.map(q => ({ ...q, pr: .15 })), ...coming.map(q => { const c = whereIs(q.p, m); return { ...q, pr: clamp((m.now - c.from) / (c.back - c.from), 0, 1) }; })].sort((a, b) => b.pr - a.pr);
@@ -787,12 +788,12 @@ function signG(x, y, s, base, inner, label, tap, cls, night) {
 }
 function roadG(L, m, tg, ph) {
   const { base, road, x0, x1 } = L, w = x1 - x0, night = ph === 'night', P = PAL[ph], yb = base + road - Math.max(6, road * .06), yr = base + road * .64;
-  const s = Math.min(road * .6, w * .27, 170), ys = base + road * .05, pad = Math.max(10, w * .03), sleep = m.cur.kind === 'night' || m.cur.kind === 'nap';
+  const s = Math.min(road * .54, w * .31, 210), ys = base + road * .05, pad = Math.max(10, w * .03), sleep = m.cur.kind === 'night' || m.cur.kind === 'nap';
   let g = `<path d="M-20 ${yr + 6} Q${x0 + w * .3} ${yr - 6} ${x0 + w * .6} ${yr + 3} T${L.W + 20} ${yr} V${base + road + 6} H-20Z" fill="${P.edge}"/><path d="M-20 ${yr + 11} Q${x0 + w * .3} ${yr - 1} ${x0 + w * .6} ${yr + 8} T${L.W + 20} ${yr + 5} V${base + road + 6} H-20Z" fill="${P.road}"/>`;
   const c = cat(m.cur.cat);
   const mit = m.cur.mit.length ? `<g transform="translate(${x0 + pad + s * .66} ${ys - s * .08}) scale(${s * .42 / 100})">${personG(person(m.cur.mit[0]), { rw: 7 })}</g>` : '';
   g += signG(x0 + pad, ys, s, yr + road * .12, catCard(c, x0 + pad, ys, s) + mit, 'jetzt', 'now', '', night);
-  const bw = Math.min(road * .66, w * .27), vb = VB[S.set.vehicle] || VB.bagger, bh = bw * vb[1] / vb[0];
+  const bw = Math.min(road * .52, w * .29), vb = VB[S.set.vehicle] || VB.bagger, bh = bw * vb[1] / vb[0];
   const tx0 = x0 + pad * .6;
   if (tg) {
     const sx = x1 - pad - s, ms = tg.t - m.now, nights = m.cur.kind === 'night' ? 0 : sleepsUntil(tg.t, m);
@@ -804,7 +805,7 @@ function roadG(L, m, tg, ph) {
       const z = Math.min(road * .3, 54); for (let i = 0; i < Math.min(nights, 3); i++) g += moonG(tx1 - z * (.7 + i * 1.2), yb - z * .62, z * .46, true);
       bx = tx0;
     } else {
-      const st = stones(ms); let B = Math.min(road * .27, 46), q = B * .56;
+      const st = stones(ms); let B = Math.min(road * .2, 54), q = B * .56;
       let nb = st.big, ns = st.small, cols = nb, two = false; const gap = 3;
       const widthOf = () => cols * (B + gap) + ns * (q + gap);
       if (widthOf() * .78 > free && nb > 1) { two = true; cols = Math.ceil(nb / 2); }
@@ -825,55 +826,59 @@ function roadG(L, m, tg, ph) {
   return g;
 }
 
-/* Der Weg durch den Tag */
-function stripG(L, m, ph, tg) {
-  const H = L.strip - L.B, cs = H * .52, minW = cs + 9, ppm = cs / 52, y = cs + H * .2, th = H * .13, night = ph === 'night';
-  const segs = m.segs.filter(s => s.end > m.dayStart && s.start < m.dayEnd), pts = []; let x = 14;
-  for (const s of segs) { const s0 = Math.max(s.start, m.dayStart), s1 = Math.min(s.end, m.dayEnd), min = (s1 - s0) / MIN, w = s.kind === 'night' ? Math.max(minW * 1.9, cs * 2.4) : s.kind === 'frei' ? Math.max(8, min * ppm) : Math.max(minW, min * ppm); pts.push({ s, t0: s0, t1: s1, x, w }); x += w; }
-  const W = x + 24, X = t => { const p = pts.find(p => t >= p.t0 && t <= p.t1); return p ? p.x + (t - p.t0) / (p.t1 - p.t0) * p.w : null; };
-  let g = '';
-  if (pts.length) g += `<path d="M${pts[0].x} ${y} H${x}" stroke="${O}" stroke-width="${th + 6}" stroke-linecap="round"/>`;
-  for (const p of pts) g += `<path d="M${p.x} ${y} H${p.x + p.w}" stroke="${p.s.kind === 'frei' ? '#efe6d6' : cat(p.s.cat).color}" stroke-width="${th}"/>`;
-  const nx = X(m.now); if (nx != null && pts.length) g += `<path d="M${pts[0].x} ${y} H${nx}" stroke="#fff" stroke-width="${th}" opacity=".5"/>`;
-  for (const p of pts) if (p.t0 > m.dayStart) g += `<path d="M${p.x} ${y - th / 2} V${y + th / 2}" ${sw(2.4)}/>`;
-  /* volle Stunden */
-  let lastX = -99; for (let t = Math.ceil(m.dayStart / 36e5) * 36e5; t <= m.dayEnd; t += 36e5) { const hx = X(t); if (hx == null || hx - lastX < H * .3) continue; const pn = pts.find(p => t >= p.t0 && t < p.t1); if (pn && pn.s.kind === 'night' && t > pn.t0 + 36e5) continue; lastX = hx; const h = ((new Date(t).getHours() + 11) % 12) + 1; g += `<path d="M${hx} ${y + th / 2} v${H * .04}" ${night ? sw(2).replace(O, '#fff') : sw(2)}/><text x="${hx}" y="${y + th / 2 + H * .14}" font-size="${H * .125}" font-weight="700" text-anchor="middle" fill="${night ? '#fff' : O}">${h}</text>`; }
-  for (const p of pts) {
-    if (p.s.kind === 'frei') continue; const done = p.t1 <= m.now, cur = p.s === m.cur, on = tg && tg.key === 's' + p.s.id, px = cur && nx != null ? clamp(nx - cs * .5, p.x, Math.max(p.x, p.x + p.w - cs - 8)) : p.x;   // das aktuelle Bild fährt mit
-    g += `<g data-tap="seg:${esc(p.s.id)}"><g class="${on ? 'pulse' : ''}">${cur ? `<rect x="${px - 2}" y="${H * .03 - 5}" width="${cs + 10}" height="${cs + 10}" rx="${cs * .28}" fill="#fff"/>` : ''}${catCard(cat(p.s.cat), px + 3, H * .03, cs, { done })}</g>${done ? `<g transform="translate(${px + 3 + cs * .58} ${H * .03 + cs * .56}) scale(${cs * .46 / 100})"><circle cx="50" cy="50" r="44" fill="#43a047" ${sw(8)}/><path d="M28 52 L44 67 L73 35" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></g>` : p.s.mit.length ? `<g transform="translate(${px + 3 + cs * .6} ${H * .03 - cs * .04}) scale(${cs * .42 / 100})">${personG(person(p.s.mit[0]), { rw: 8 })}</g>` : ''}</g>`;
-  }
-  /* Wer kommt, wer geht */
-  const ev = [];
-  for (const a of m.away) if (a.kind !== 'sleep') { ev.push([a.start, a.who, 0, a.kind]); ev.push([a.end, a.who, 1]); }
-  for (const v of m.visit) for (const w of v.who) { ev.push([v.start, w, 1]); }
-  const fz = H * .3; let px = -99;
-  for (const [t, who, inn, kind] of ev.sort((a, b) => a[0] - b[0])) { let ex = X(t); if (ex == null || t <= m.now || t >= m.dayEnd) continue; if (m.away.some(a => a.who === who && a.kind !== 'sleep' && ((inn && a.start === t) || (!inn && a.end === t)))) continue; ex = Math.max(ex, px + fz * .92); px = ex; g += `<g data-tap="per:${who}"><g transform="translate(${ex - fz / 2} ${y - fz / 2}) scale(${fz / 100})">${personG(person(who), { rw: 8 })}</g><g transform="translate(${ex + fz * .08} ${y + fz * .04}) scale(${fz * .5 / 100})"><circle cx="50" cy="50" r="50" fill="${inn ? '#dcedc8' : '#ffe0b2'}" ${sw(7)}/>${at(14, 12, .72, inn ? ART.frei() : kind === 'work' ? `<path d="M50 14 V86 M14 50 H86" stroke="#e53935" stroke-width="26" stroke-linecap="round"/>` : ART.auto())}</g></g>`; }
-  /* Emils Fahrzeug steht genau bei „jetzt“ */
-  if (nx != null) { const vb = VB[S.set.vehicle] || VB.bagger, vw = H * .4, vh = vw * vb[1] / vb[0]; g += `<g class="nowmark" data-tap="now"><path d="M${nx} ${y - th * .9} V${y + th * .9}" stroke="#e53935" stroke-width="5" stroke-linecap="round"/><svg x="${nx - vw * .5}" y="${y + th * .55 - vh}" width="${vw}" height="${vh}" viewBox="0 0 ${vb[0]} ${vb[1]}" overflow="visible">${(VEH[S.set.vehicle] || VEH.bagger)(m.cur.kind === 'night' || m.cur.kind === 'nap')}</svg></g>`; }
-  K.nowX = nx || 0;
-  return { svg: `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg>`, W };
+/* Seite 2: der ganze Tag als Spielbrett-Weg. Jedes Bild ist ein Feld, das Fahrzeug fährt von Feld zu Feld. */
+function pathG(L, m, ph, tg) {
+  const night = ph === 'night', P = PAL[ph], day = m.segs.filter(s => s.kind !== 'frei' && s.end > m.dayStart && s.start < m.dayEnd && (m.cur.kind === 'night' || s !== m.wakeEnd));
+  /* Erledigtes verschwindet bis auf das letzte Bild: der Weg wird im Lauf des Tages kürzer */
+  const its = day.slice(Math.max(0, day.findIndex(s => s.end > m.now) - 1)), n = its.length; if (!n) return '';
+  let best = null; for (let c = 3; c <= 8; c++) { const r = Math.ceil(n / c), z = Math.min(L.w / c, L.h / r * .86, 190); if (!best || z > best.z) best = { z, c, r }; }
+  const C = best.c, cw = L.w / C, rh = Math.min(L.h / best.r, best.z * 1.42), z = Math.min(cw * .78, rh * .7), y0 = L.y + (L.h - rh * best.r) * .4, th = Math.max(9, z * .17);
+  const line = r => y0 + r * rh + z + (rh - z) * .42, dir = r => r % 2 ? -1 : 1, edge = (r, out) => (dir(r) > 0) === out ? L.x + L.w - 7 : L.x + 7;
+  const cxOf = i => { const r = Math.floor(i / C), k = i % C; return L.x + (dir(r) > 0 ? k + .5 : C - k - .5) * cw; };
+  /* Zeitpunkt → Ort auf dem Weg */
+  const pos = t => { let i = its.findIndex(s => t < s.end), f; if (i < 0) { i = n - 1; f = 1; } else f = clamp((t - its[i].start) / (its[i].end - its[i].start), 0, 1); const r = Math.floor(i / C); return { r, x: clamp(cxOf(i) + dir(r) * (f - .5) * cw, L.x + 7, L.x + L.w - 7), i }; };
+  const poly = (a, b) => { let d = `M${a.x.toFixed(1)} ${line(a.r).toFixed(1)}`; for (let r = a.r; r < b.r; r++) d += ` H${edge(r, true)} V${line(r + 1).toFixed(1)}`; return d + ` H${b.x.toFixed(1)}`; };
+  const a = { r: 0, x: cxOf(0) - cw * .3 }, b = { r: Math.floor((n - 1) / C), x: cxOf(n - 1) + dir(Math.floor((n - 1) / C)) * cw * .3 }, now = pos(m.now);
+  const st = (c, w, o = 1) => `fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" opacity="${o}"`;
+  let g = `<path d="${poly(a, b)}" ${st(O, th + 6)}/><path d="${poly(a, b)}" ${st(P.road, th)}/>`;
+  if (tg && !tg.auto && tg.t > m.now && tg.t < m.dayEnd) g += `<path d="${poly(now, pos(tg.t))}" ${st(tg.color, th)}/>`;
+  /* wer kommt während welchem Bild */
+  const come = {}; const add = (t, who) => { if (t <= m.now || t >= its[n - 1].end) return; const i = pos(t).i; (come[i] = come[i] || []).push(who); };
+  for (const p of S.people) if (p.role !== 'kind') { const w = whereIs(p, m); if (w.back) add(w.back, p); }
+  its.forEach((s, i) => {
+    const x = cxOf(i) - z / 2, y = line(Math.floor(i / C)) - th / 2 - 5 - z, done = s.end <= m.now, cur = s === m.cur, on = tg && !tg.auto && tg.key === 's' + s.id, hz = z * .44;
+    const head = (p, hx) => `<g transform="translate(${(hx).toFixed(1)} ${(y - hz * .3).toFixed(1)}) scale(${(hz / 100).toFixed(3)})">${personG(p, { rw: 8 })}</g>`;
+    g += `<g data-tap="seg:${esc(s.id)}"><g class="${on ? 'pulse' : ''}">${cur ? `<rect x="${x - 5}" y="${y - 5}" width="${z + 10}" height="${z + 10}" rx="${z * .28}" fill="#fff"/>` : ''}${catCard(cat(s.cat), x, y, z, { done })}</g>${done ? `<g transform="translate(${x + z * .56} ${y + z * .54}) scale(${z * .44 / 100})"><circle cx="50" cy="50" r="44" fill="#43a047" ${sw(8)}/><path d="M28 52 L44 67 L73 35" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></g>` : (s.mit.length ? head(person(s.mit[0]), x - hz * .25) : '')}</g>`;
+    (come[i] || []).slice(0, 3).reverse().forEach((p, k, arr) => { g += `<g data-tap="per:${p.id}"><g class="${tg && tg.key === 'p' + p.id ? 'pulse' : ''}">${head(p, x + z - hz * .75 - (arr.length - 1 - k) * hz * .62)}</g></g>`; });
+  });
+  const vb = VB[S.set.vehicle] || VB.bagger, vw = z * .62, vh = vw * vb[1] / vb[0], flip = dir(now.r) < 0, sl = m.cur.kind === 'night' || m.cur.kind === 'nap';
+  g += `<g data-tap="now"><g transform="translate(${clamp(now.x, L.x + vw * .52, L.x + L.w - vw * .52).toFixed(1)} ${(line(now.r) + th * .5 + 2 - vh).toFixed(1)}) scale(${flip ? -1 : 1} 1)"><svg x="${-vw / 2}" y="0" width="${vw}" height="${vh}" viewBox="0 0 ${vb[0]} ${vb[1]}" overflow="visible">${(VEH[S.set.vehicle] || VEH.bagger)(sl)}</svg></g></g>`;
+  return g;
 }
 
+const landG = (W, H, base, hz, P) => `<path d="M-2 ${hz + 14} Q${W * .22} ${hz - 34} ${W * .5} ${hz + 6} T${W + 2} ${hz + 14} V${H} H-2Z" fill="${P.back}"/><path d="M-2 ${base - 8} Q${W * .3} ${base - 24} ${W * .55} ${base - 6} T${W + 2} ${base - 8} V${H} H-2Z" fill="${P.hill}"/><path d="M-2 ${base + 5} Q${W * .4} ${base - 3} ${W + 2} ${base + 5} V${H} H-2Z" fill="${P.grass}"/>`;
 function renderKid() {
   const kd = $('#kid'); if (!kd || kd.hidden) return;
-  const L = layout(), m = model(), ph = phase(m), P = PAL[ph], tg = target(m), { W, H, base } = L;
+  const L = layout(), m = model(), ph = phase(m), P = PAL[ph], tg = target(m), { W, H, p1, p2 } = L;
   kd.className = ph + (ph === 'night' && S.set.dim && SIM == null ? ' dimmed' : '');
-  $('#sky').style.background = `linear-gradient(${P.sky[0]}, ${P.sky[1]} ${Math.round(base / H * 100)}%)`;
-  const hz = base - L.fam * .36;
-  const sunR = clamp(L.R * .15, 16, 34), sx = L.land ? L.x0 + (L.x1 - L.x0) * .57 : sunR * 1.25, sy = L.T + sunR * 1.3;
-  $('#scene').setAttribute('viewBox', `0 0 ${W} ${H}`);
-  $('#scene').innerHTML = `<g data-tap="sky">${ph === 'night' ? moonG(sx, sy, sunR, true) : sunG(sx, sy, sunR, true)}</g>
-<path d="M-10 ${hz + 14} Q${W * .22} ${hz - 34} ${W * .5} ${hz + 6} T${W + 10} ${hz - 10} V${H} H-10Z" fill="${P.back}"/><path d="M-10 ${base - 4} Q${W * .3} ${base - 22} ${W * .55} ${base - 6} T${W + 10} ${base - 12} V${H} H-10Z" fill="${P.hill}"/><path d="M-10 ${base + 6} Q${W * .4} ${base - 3} ${W + 10} ${base + 5} V${H} H-10Z" fill="${P.grass}"/>
-${familyG(L, m, tg, ph)}${roadG(L, m, tg, ph)}${clockG(L, m, tg, ph)}`;
-  const st = stripG(L, m, ph, tg), se = $('#strip'); se.style.height = L.strip + 'px'; se.style.background = P.strip; se.innerHTML = st.svg;
-  if (Date.now() > K.scrollHold) { const to = clamp(K.nowX - W * .3, 0, Math.max(0, st.W - W)); if (Math.abs(se.scrollLeft - to) > 2) se.scrollTo({ left: to, behavior: K.first ? 'smooth' : 'auto' }); K.first = true; }
-  $('#simbar').hidden = SIM == null;
+  $('#sky').style.background = `linear-gradient(${P.sky[0]}, ${P.sky[1]} ${Math.round(Math.max(p1.base, p2.base) / H * 100)}%)`;
+  const light = (x, y, r) => `<g data-tap="sky">${ph === 'night' ? moonG(x, y, r, true) : sunG(x, y, r, true)}</g>`, r1 = clamp(p1.R * .15, 16, 34), r2 = clamp(p2.fam * .11, 15, 34);
+  for (const s of ['#pg0', '#pg1']) $(s).setAttribute('viewBox', `0 0 ${W} ${H}`);
+  $('#pg0').innerHTML = (L.land ? light(p1.x0 + (p1.x1 - p1.x0) * .5, L.T + r1 * 1.9, r1) : light(r1 * 1.25, L.T + r1 * 1.3, r1)) + landG(W, H, p1.base, p1.base - Math.min(60, H * .08), P) + roadG(p1, m, tg, ph) + clockG(p1, m, tg, ph);
+  $('#pg1').innerHTML = light(p2.x0 + (p2.x1 - p2.x0) * .56, L.T + r2 * 1.9, r2) + landG(W, H, p2.base, p2.base - p2.fam * .36, P) + familyG(p2, m, tg, ph) + pathG(p2.path, m, ph, tg);
+  $('#simbar').hidden = SIM == null; showPage(K.page, true);
+}
+/* Zwei Seiten: 0 = Uhr und „wie lange noch“, 1 = wer ist wo und der ganze Tag */
+function showPage(p, still) {
+  K.page = p; const el = $('#pages'); el.classList.toggle('still', !!still); el.style.transform = `translateX(${-p * 50}%)`;
+  $$('#nav button').forEach((b, i) => { b.classList.toggle('on', i === p); if (i === p) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $('#pg0').setAttribute('aria-hidden', p !== 0); $('#pg1').setAttribute('aria-hidden', p !== 1);
 }
 function setFocus(f) { K.focus = f; clearTimeout(K.ft); if (f) K.ft = setTimeout(() => { K.focus = null; renderKid(); }, 16000); renderKid(); }
 
 function kidTap(key, el) {
   const m = model(); Snd.on(); Snd.tap();
-  const boing = sel => { const n = $(`#kid [data-tap="${CSS.escape ? sel.replace(/"/g, '\\"') : sel}"]`); if (n) { n.classList.remove('boing'); void n.getBoundingClientRect(); n.classList.add('boing'); } };
+  const boing = sel => { const n = $(`#pg${K.page} [data-tap="${CSS.escape ? sel.replace(/"/g, '\\"') : sel}"]`); if (n) { n.classList.remove('boing'); void n.getBoundingClientRect(); n.classList.add('boing'); } };
   const [t, ...r] = key.split(':'), id = r.join(':');
   if (t === 'clock') Voice.say(talkClock(m.now, S.set.level) + ' ' + sayNow(m.cur));
   else if (t === 'now') { setFocus(null); Voice.say(talkSeg(m.cur, m)); }
@@ -890,6 +895,7 @@ function kidTap(key, el) {
 function announce(s, m) {
   const quiet = s.kind === 'night' || s.kind === 'nap' || s.kind === 'wake';
   const b = $('#big'); b.innerHTML = `<svg viewBox="-6 -6 112 112">${catCard(cat(s.cat), 0, 0, 100, { bw: 4 })}</svg>`; b.hidden = false; clearTimeout(K.bt); K.bt = setTimeout(() => { b.hidden = true; }, 6500);
+  showPage(0);
   if (quiet) { bubble(sayNow(s)); return; }     // niemanden aufwecken
   if (S.set.chime) Snd.chime();
   if (S.set.warn5) setTimeout(() => Voice.say(talkSeg(s, m)), S.set.chime ? 1100 : 0); else bubble(sayNow(s));
@@ -950,7 +956,7 @@ function gateKey(k) {
   }, 120);
 }
 function openParent() { SIM = null; PA.open = true; PA.touch = Date.now(); PA.day = PA.day && dfrom(PA.day) >= addDays(real(), 0) ? PA.day : dkey(real()); $('#parent').hidden = false; $('#kid').hidden = true; if (!S.setup) return welcome(); renderParent(); }
-function closeParent() { closeSheet(true); $('#toast').classList.remove('on'); PA.open = false; PA.tpl = null; PA.tab = 'tag'; PA.day = null; $('#parent').hidden = true; $('#kid').hidden = false; K.focus = null; lastMin = 0; K.lastSeg = null; K.first = false; K.scrollHold = 0; tick(); keepAwake(); }
+function closeParent() { closeSheet(true); $('#toast').classList.remove('on'); PA.open = false; PA.tpl = null; PA.tab = 'tag'; PA.day = null; $('#parent').hidden = true; $('#kid').hidden = false; K.focus = null; lastMin = 0; K.lastSeg = null; K.first = false; K.page = 0; tick(); keepAwake(); }
 
 /* ---------- Änderungen mit Rückgängig ---------- */
 let undoS = null, toastT = 0;
@@ -1049,7 +1055,7 @@ const tog = (k, l, d) => `<label class="tog"><span><b>${l}</b>${d ? `<small>${d}
 function vMehr() {
   const vs = 'speechSynthesis' in window ? speechSynthesis.getVoices().filter(v => /^de/i.test(v.lang)) : [];
   const lv = [['1', 'Ein Zeiger', 'Der rote Zeiger wandert zu den Bildern. Guter Einstieg mit 2 bis 3 Jahren.'], ['2', 'Zwei Zeiger', 'Dazu der blaue Minutenzeiger. In der letzten Stunde schrumpft eine rote Fläche.'], ['3', 'Ganze Uhr', 'Minutenstriche und Digitalanzeige dazu.']];
-  return `${sect('Uhr lernen', `<div class="lvls">${lv.map(([v, l, d]) => `<button data-a="level" data-v="${v}" class="lvl ${S.set.level == v ? 'on' : ''}" ${S.set.level == v ? 'aria-pressed="true"' : ''}>${miniClock(+v)}<span><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>`)}
+  return `${sect('Uhr lernen', `<div class="lvls">${lv.map(([v, l, d]) => `<button data-a="level" data-v="${v}" class="lvl ${S.set.level == v ? 'on' : ''}" ${S.set.level == v ? 'aria-pressed="true"' : ''}>${miniClock(+v)}<span><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>` + tog('allpics', 'Alle Bilder an der Uhr', 'Sonst nur jetzt und die nächsten zwei'))}
 ${sect('Wer räumt die Steine weg?', `<div class="chips vehs">${Object.keys(VEH).map(v => `<button class="vehb ${S.set.vehicle === v ? 'on' : ''}" data-a="veh" data-v="${v}" aria-label="${VNAME[v][0]}"><svg viewBox="0 0 ${VB[v].join(' ')}">${VEH[v]()}</svg></button>`).join('')}</div>`)}
 ${sect('Ton und Bildschirm', tog('speak', 'Beim Antippen sprechen', 'Was, wann, wie lange noch') + tog('chime', 'Leiser Ton beim Wechsel', 'Nie beim Schlafen und Aufwachen') + tog('warn5', 'Wechsel ansagen', '5 Minuten vorher und wenn es losgeht') + tog('wake', 'Bildschirm anlassen', 'Solange die App offen ist') + tog('dim', 'Nachts abdunkeln') + `<label class="f"><span>Lautstärke</span><input type="range" min="0" max="1" step=".1" value="${S.set.vol}" data-num="vol"></label>${vs.length ? `<label class="f"><span>Stimme</span><select data-sel="voice"><option value="">Automatisch</option>${vs.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === S.set.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : ''}<button class="btn2" data-a="testvoice">Stimme testen</button>`)}
 ${sect('Sperre', `<button class="line" data-a="pin"><span>PIN</span><b>${S.pin ? 'ändern' : 'festlegen'}</b>${ico.go}</button><button class="line" data-a="kiosk"><span>App anpinnen, damit ${esc(kid().name)} nicht rauskommt</span>${ico.go}</button>`)}
@@ -1248,7 +1254,7 @@ const ACT = {
 /* ---------- Vorschau mit Zeitregler ---------- */
 function startPreview() { $('#toast').classList.remove('on'); const d = dfrom(PA.day), its = dayItems(d), w = its.find(i => i.cat === 'aufwachen'), cur = PA.day === dkey(real()) ? minOf(real()) : (w ? w.s + 5 : 480); PV = { d }; $('#simr').value = cur; $('#parent').hidden = true; $('#kid').hidden = false; K.focus = null; setSim(cur); }
 let PV = null;
-function setSim(min) { SIM = tsAt(PV.d, +min) + 1000; $('#simt').textContent = hm(min); K.scrollHold = 0; renderKid(); }
+function setSim(min) { SIM = tsAt(PV.d, +min) + 1000; $('#simt').textContent = hm(min); renderKid(); }
 function endPreview() { SIM = null; PV = null; Voice.stop(); $('#kid').hidden = true; $('#parent').hidden = false; PA.touch = Date.now(); renderParent(); }
 /* =========================================================
    START
@@ -1264,9 +1270,16 @@ function goFull() { try { const r = document.documentElement; if (!document.full
 })();
 
 /* Tippen in Emils Ansicht: zeigt und spricht nur, ändert nichts am Plan */
-$('#kid').addEventListener('click', e => { if (e.target.closest('#lock,#simbar')) return; if (!$('#big').hidden) { $('#big').hidden = true; return; } goFull(); const n = e.target.closest('[data-tap]'); if (n) kidTap(n.dataset.tap, n); });
-$('#strip').addEventListener('touchstart', () => { K.scrollHold = Date.now() + 14000; }, { passive: true });
-$('#strip').addEventListener('wheel', e => { K.scrollHold = Date.now() + 14000; $('#strip').scrollLeft += e.deltaY; }, { passive: true });
+$('#kid').addEventListener('click', e => { if (e.target.closest('#lock,#simbar,#nav') || Date.now() - (K.swiped || 0) < 400) return; if (!$('#big').hidden) { $('#big').hidden = true; return; } goFull(); const n = e.target.closest('[data-tap]'); if (n) kidTap(n.dataset.tap, n); });
+/* Wischen zwischen den zwei Seiten; die Seite folgt dem Finger */
+{ const kd = $('#kid'), pg = $('#pages'); let d = null;
+  kd.addEventListener('pointerdown', e => { K.touch = Date.now(); if (!e.isPrimary || e.target.closest('#lock,#simbar,#nav')) return; d = { x: e.clientX, y: e.clientY, t: Date.now(), on: false }; });
+  kd.addEventListener('pointermove', e => { if (!d || !e.isPrimary) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!d.on) { if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return; d.on = true; try { kd.setPointerCapture(e.pointerId); } catch (x) {} } let q = -K.page * kd.clientWidth + dx; if (q > 0) q *= .25; if (q < -kd.clientWidth) q = -kd.clientWidth + (q + kd.clientWidth) * .25; pg.classList.add('still'); pg.style.transform = `translateX(${q}px)`; });
+  const end = e => { if (!d || !e.isPrimary) return; const dx = e.clientX - d.x, fast = Math.abs(dx) / Math.max(1, Date.now() - d.t) > .45; if (d.on) { K.swiped = Date.now(); const far = Math.abs(dx) > kd.clientWidth * .2 || (fast && Math.abs(dx) > 28); showPage(e.type === 'pointercancel' || !far ? K.page : clamp(K.page + (dx < 0 ? 1 : -1), 0, 1)); } d = null; };
+  kd.addEventListener('pointerup', end); kd.addEventListener('pointercancel', end);
+  const bt = $$('#nav button'); bt[0].innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#fff" ${sw(8)}/><path d="M50 50 V22 M50 50 L68 60" fill="none" stroke="#e53935" stroke-width="10" stroke-linecap="round"/><circle cx="50" cy="50" r="6" fill="${O}"/></svg>`;
+  bt[1].innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#fff" ${sw(8)}/>${at(20, 17, .6, ART.frei())}</svg>`;
+  $('#nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { Snd.on(); Snd.tap(); showPage(+b.dataset.page); } }); }
 
 /* Schloss: 1,2 Sekunden halten, dann PIN */
 { const l = $('#lock'); let t = 0; const off = () => { clearTimeout(t); l.classList.remove('hold'); };
@@ -1293,10 +1306,11 @@ addEventListener('popstate', () => {
 });
 
 /* Von selbst wieder zusperren */
-setInterval(() => { tick(); if (PA.open && S.setup && !PA.picking && SIM == null && Date.now() - PA.touch > 3 * 60e3) closeParent(); }, 1000);
+setInterval(() => { tick(); if (K.page && SIM == null && !PA.open && Date.now() - K.touch > 60e3) showPage(0);   // nach 1 Minute zurück zur Uhr
+  if (PA.open && S.setup && !PA.picking && SIM == null && Date.now() - PA.touch > 3 * 60e3) closeParent(); }, 1000);
 let hid = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden) { hid = Date.now(); Voice.stop(); return; } keepAwake(); lastMin = 0; K.lastSeg = null; if (PA.open && S.setup && !PA.picking && Date.now() - hid > 45e3) { if (SIM != null) { SIM = null; PV = null; } closeParent(); } else tick(); });
-let rz = 0; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { K.scrollHold = 0; renderKid(); }); });
+let rz = 0; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(renderKid); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL = e; if (PA.open && PA.tab === 'mehr') renderParent(); });
 if ('speechSynthesis' in window) { Voice.pick(); speechSynthesis.onvoiceschanged = () => Voice.pick(); }
 

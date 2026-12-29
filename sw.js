@@ -1,7 +1,7 @@
 // Emil o’Clock – Service Worker
 // HTML: network-first (Updates kommen sofort an), Rest: cache-first.
 // Bei jedem Update VERSION hochzählen.
-const VERSION = 'eoc-v1';
+const VERSION = 'eoc-v2';
 const ASSETS = [
   './',
   './index.html',
